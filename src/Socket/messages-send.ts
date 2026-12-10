@@ -37,6 +37,7 @@ import {
 } from '../Utils'
 import { buildInteractiveBizNode, groupStatusNodes, unwrapGroupStatus } from '../Utils/business-node'
 import { buildMetaAiPrompt, META_AI_BOT_JID } from '../Utils/meta-ai'
+import { bloquearEnvioComPrivacidadeAvancada } from '../Utils/group-privacy'
 import { getUrlInfo } from '../Utils/link-preview'
 import { BoundedTtlMap } from '../Utils/bounded-ttl-map'
 import { makeKeyedMutex } from '../Utils/make-mutex'
@@ -650,6 +651,9 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 				} else {
 					groupData = await groupMetadata(jid)
 				}
+
+				// retry por participant (acima) não busca metadata e fica sem o gate: reenvia a um device uma mensagem que já passou por ele
+				bloquearEnvioComPrivacidadeAvancada(jid, groupData)
 			}
 
 			const participantsList = groupData ? groupData.participants.map(p => p.lid || p.id) : []

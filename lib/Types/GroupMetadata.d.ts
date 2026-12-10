@@ -40,6 +40,8 @@ export interface GroupMetadata {
     isCommunity?: boolean;
     /** is this the announce of a community */
     isCommunityAnnounce?: boolean;
+    /** privacidade avançada da conversa ligada (limit_sharing_enabled ou limit_companion_sharing_enabled): o dispositivo vinculado não lê nem envia */
+    limitSharing?: boolean;
     /** number of group participants */
     size?: number;
     participants: GroupParticipant[];

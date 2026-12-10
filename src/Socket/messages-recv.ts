@@ -68,6 +68,7 @@ import {
 import { extractGroupMetadata } from './groups'
 import { BoundedTtlMap } from '../Utils/bounded-ttl-map'
 import { decryptBotChunk, parseBotChunkNode } from '../Utils/meta-ai'
+import { makeGroupRefreshThrottle } from '../Utils/group-privacy'
 import { makeStaleAddressingGuard, podeReenviarAposStaleAddressing } from '../Utils/stale-addressing'
 import caches from '../Utils/cache-utils'
 import { makeMessagesSocket } from './messages-send'
@@ -117,6 +118,15 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 		maxGrupos: 10
 	})
 
+	const podeAtualizarGrupo = makeGroupRefreshThrottle({ intervaloMs: 30_000, maxGrupos: 5_000 })
+
+	/** quem guarda metadata do grupo descarta a cópia velha (limitSharing pode ter mudado) */
+	const pedirAtualizacaoDoGrupo = (jid: string) => {
+		if (podeAtualizarGrupo(jid)) {
+			ev.emit('groups.update', [{ id: jid }])
+		}
+	}
+
 	/**
 	 * Ack 421: o grupo recusa todo envio até a lista de destinatários e a sender key serem refeitas. O reenvio
 	 * zera a memória de SKDM dentro da transação do envio (um envio concorrente não regrava o map antigo por cima)
@@ -127,12 +137,14 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 		const msg = getSelectiveRelayContext(jid, id) ? undefined : await getMessage({ remoteJid: jid, fromMe: true, id })
 		if (!podeReenviarAposStaleAddressing(msg)) {
 			logger.warn({ jid, id }, 'ack 421: mensagem fora do cache, seletiva ou com atributos próprios; sem reenvio')
+			pedirAtualizacaoDoGrupo(jid)
 			return
 		}
 
 		const ciclo = podeRecuperarStaleAddressing(jid)
 		if (!ciclo) {
 			logger.warn({ jid, id }, 'ack 421 repetido no grupo dentro da janela; sem nova recuperação')
+			pedirAtualizacaoDoGrupo(jid)
 			return
 		}
 
@@ -398,7 +410,12 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 		}
 	}
 
-	const handleGroupNotification = (participant: string, child: BinaryNode, msg: Partial<proto.IWebMessageInfo>) => {
+	const handleGroupNotification = (
+		participant: string,
+		child: BinaryNode,
+		msg: Partial<proto.IWebMessageInfo>,
+		groupJid: string
+	) => {
 		const participantJid = getBinaryNodeChild(child, 'participant')?.attrs?.jid || participant
 		switch (child?.tag) {
 			case 'create':
@@ -505,6 +522,12 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 				msg.messageStubType = WAMessageStubType.GROUP_MEMBERSHIP_JOIN_APPROVAL_REQUEST_NON_ADMIN_ADD
 				msg.messageStubParameters = [participantJid, isDenied ? 'revoked' : 'rejected']
 				break
+			default:
+				if (child?.tag && isJidGroup(groupJid)) {
+					pedirAtualizacaoDoGrupo(groupJid)
+				}
+
+				break
 		}
 	}
 
@@ -545,7 +568,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 				await handleMexNewsletterNotification(node)
 				break
 			case 'w:gp2':
-				handleGroupNotification(node.attrs.participant, child, result)
+				handleGroupNotification(node.attrs.participant, child, result, from)
 				break
 			case 'mediaretry':
 				const event = decodeMediaRetryNode(node)

@@ -365,6 +365,9 @@ export const extractGroupMetadata = (result: BinaryNode) => {
 		isCommunityAnnounce: !!getBinaryNodeChild(group, 'default_sub_group'),
 		joinApprovalMode: !!getBinaryNodeChild(group, 'membership_approval_mode'),
 		memberAddMode,
+		limitSharing:
+			!!getBinaryNodeChild(group, 'limit_sharing_enabled') ||
+			!!getBinaryNodeChild(group, 'limit_companion_sharing_enabled'),
 		participants: getBinaryNodeChildren(group, 'participant').map(({ attrs }) => {
 			return {
 				id: attrs.jid,
