@@ -1,0 +1,6 @@
+node_modules/
+package-lock.json
+.auth/
+voip.log
+*.s16le
+teste15s.mp3
