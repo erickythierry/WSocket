@@ -1,8 +1,15 @@
 import { Boom } from '@hapi/boom'
 
+// desligado em 2026-12-10: o bot decifrou e rodou /ping num grupo marcado, então limitSharing tem falso positivo
+export const GATE_PRIVACIDADE_ATIVO = false
+
 /** Com a privacidade avançada ligada o servidor recusa (421) todo envio do dispositivo vinculado ao grupo. */
-export const bloquearEnvioComPrivacidadeAvancada = (jid: string, groupData: { limitSharing?: boolean } | undefined) => {
-	if (groupData?.limitSharing === true) {
+export const bloquearEnvioComPrivacidadeAvancada = (
+	jid: string,
+	groupData: { limitSharing?: boolean } | undefined,
+	ativo = GATE_PRIVACIDADE_ATIVO
+) => {
+	if (ativo && groupData?.limitSharing === true) {
 		throw new Boom('grupo com privacidade avançada: envio bloqueado', {
 			statusCode: 403,
 			data: { jid, limitSharing: true }
